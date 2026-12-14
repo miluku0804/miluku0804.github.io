@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="復古遊戲盒子">
+<meta name="theme-color" content="#7a1f2b">
+<title>復古遊戲盒子 Retro Game Box</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    position: fixed; inset: 0;
+    font-family: "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+    background: radial-gradient(130% 90% at 50% 0%, #26265a 0%, #141433 55%, #0b0b22 100%);
+    color: #fff;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .app {
+    height: 100%; width: 100%; max-width: 520px; margin: 0 auto;
+    display: flex; flex-direction: column;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  /* ===== 抬頭：霓虹招牌 ===== */
+  .header {
+    text-align: center;
+    padding: calc(16px + env(safe-area-inset-top)) 16px 6px;
+  }
+  .sign {
+    border: 3px solid #ff4d6d;
+    border-radius: 18px;
+    padding: 14px 10px 12px;
+    background: rgba(10, 10, 30, 0.55);
+    box-shadow:
+      0 0 14px rgba(255,77,109,0.75),
+      0 0 38px rgba(255,77,109,0.35),
+      inset 0 0 14px rgba(255,77,109,0.45),
+      inset 0 0 38px rgba(255,77,109,0.18);
+    animation: signGlow 3.2s ease-in-out infinite;
+  }
+  @keyframes signGlow {
+    0%, 100% { box-shadow: 0 0 14px rgba(255,77,109,0.75), 0 0 38px rgba(255,77,109,0.35), inset 0 0 14px rgba(255,77,109,0.45), inset 0 0 38px rgba(255,77,109,0.18); }
+    50% { box-shadow: 0 0 18px rgba(255,77,109,0.95), 0 0 48px rgba(255,77,109,0.5), inset 0 0 18px rgba(255,77,109,0.6), inset 0 0 48px rgba(255,77,109,0.28); }
+  }
+  .header h1 {
+    margin: 0; font-size: clamp(26px, 7.5vw, 34px); font-weight: 900;
+    letter-spacing: 6px; color: #fff3b0;
+    text-shadow:
+      0 0 6px rgba(255,217,61,0.95),
+      0 0 16px rgba(255,190,0,0.85),
+      0 0 34px rgba(255,150,0,0.6),
+      0 0 58px rgba(255,120,0,0.4);
+  }
+  .header .en {
+    margin-top: 6px; font-size: 11px; font-weight: 900; letter-spacing: 7px;
+    color: #b8f1ff;
+    text-shadow:
+      0 0 6px rgba(76,201,240,0.95),
+      0 0 16px rgba(76,201,240,0.7),
+      0 0 32px rgba(0,150,255,0.5);
+  }
+  /* ===== 遊戲格 4x5 ===== */
+  .grid {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    gap: 12px 8px;
+    padding: 20px 16px 8px;
+    align-items: center;
+  }
+  .slot { text-align: center; cursor: pointer; }
+  .icon {
+    --size: min(72px, 18vw);
+    width: var(--size); height: var(--size);
+    margin: 0 auto; border-radius: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.08s;
+  }
+  .slot:active .icon { transform: scale(0.92); }
+  .icon.game {
+    background: linear-gradient(160deg, #2e2e66, #17173c);
+    border: 2px solid #f6b81f;
+    box-shadow: 0 0 14px rgba(246,184,31,0.45), inset 0 0 16px rgba(76,201,240,0.12);
+  }
+  .icon.empty {
+    border: 2px dashed rgba(150,150,225,0.40);
+    background: rgba(255,255,255,0.04);
+    color: rgba(185,185,245,0.55);
+    font-size: 24px; font-weight: 900;
+  }
+  .label { margin-top: 6px; font-size: 12px; font-weight: 900; letter-spacing: 1px; }
+  .label.empty { color: #9a9ad0; font-weight: 700; }
+  /* 俄羅斯方塊圖示：霓虹方塊 */
+  .blocks {
+    display: grid;
+    grid-template-columns: repeat(3, 14px);
+    grid-template-rows: repeat(3, 14px);
+    gap: 2px;
+  }
+  .blocks div { border-radius: 3px; }
+  .b-r { background: #ff4d6d; box-shadow: 0 0 7px #ff4d6d; }
+  .b-g { background: #06d6a0; box-shadow: 0 0 7px #06d6a0; }
+  .b-b { background: #4cc9f0; box-shadow: 0 0 7px #4cc9f0; }
+  .b-y { background: #ffd93d; box-shadow: 0 0 7px #ffd93d; }
+  .footer {
+    text-align: center; font-size: 11px; font-weight: 700;
+    color: #8f8fc4; letter-spacing: 2px; padding: 6px 12px 2px;
+  }
+  #toast {
+    position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%);
+    background: rgba(20,20,48,0.92); color: #ffd93d;
+    border: 2px solid #f6b81f;
+    font-size: 15px; font-weight: 900; letter-spacing: 2px;
+    padding: 9px 22px; border-radius: 999px; z-index: 9;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+</style>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon.svg">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="sign">
+      <h1>復古遊戲盒子</h1>
+      <div class="en">RETRO GAME BOX</div>
+    </div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="footer">點圖示進入遊戲 ・ 新遊戲做好就上架</div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ===== 遊戲清單：新遊戲做好後，在這裡加一筆就會上架 =====
+   name: 顯示名稱
+   url : 遊戲網址（正式發佈後改成正式網址）
+   icon: 圖示種類（目前有 tetris，之後可再加） */
+const GAMES = [
+  { name: '俄羅斯方塊', url: 'https://miluku0804.github.io/Tatris_1P-2P_7/', icon: 'tetris' }
+];
+const TOTAL_SLOTS = 20; // 4 x 5
+
+const ICONS = {
+  tetris: '<div class="blocks">' +
+    '<div class="b-r"></div><div class="b-r"></div><div></div>' +
+    '<div></div><div class="b-g"></div><div class="b-g"></div>' +
+    '<div class="b-b"></div><div class="b-b"></div><div class="b-y"></div>' +
+    '</div>'
+};
+
+let audioCtx = null;
+function blip(freq) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.06, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.13);
+  } catch (e) {}
+}
+
+let toastTimer = null;
+function showToast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1300);
+}
+
+const grid = document.getElementById('grid');
+for (let i = 0; i < TOTAL_SLOTS; i++) {
+  const game = GAMES[i];
+  const slot = document.createElement('div');
+  slot.className = 'slot';
+  if (game) {
+    slot.innerHTML = '<div class="icon game">' + (ICONS[game.icon] || '?') + '</div>' +
+      '<div class="label">' + game.name + '</div>';
+    slot.addEventListener('click', () => {
+      blip(988);
+      setTimeout(() => { window.location.href = game.url; }, 140);
+    });
+  } else {
+    slot.innerHTML = '<div class="icon empty">?</div>' +
+      '<div class="label empty">敬請期待</div>';
+    slot.addEventListener('click', () => {
+      blip(330);
+      showToast('敬請期待，新遊戲製作中！');
+    });
+  }
+  grid.appendChild(slot);
+}
+
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>

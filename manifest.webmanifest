@@ -1,0 +1,17 @@
+{
+  "name": "復古遊戲盒子",
+  "short_name": "遊戲盒子",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#141433",
+  "theme_color": "#141433",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
