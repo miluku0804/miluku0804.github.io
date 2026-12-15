@@ -106,6 +106,27 @@
   .b-g { background: #06d6a0; box-shadow: 0 0 7px #06d6a0; }
   .b-b { background: #4cc9f0; box-shadow: 0 0 7px #4cc9f0; }
   .b-y { background: #ffd93d; box-shadow: 0 0 7px #ffd93d; }
+  /* 太空彈珠台圖示：蟲洞漩渦＋彈珠＋擋板 */
+  .pinball-icon { position: relative; width: 52px; height: 52px; }
+  .pinball-icon .vortex {
+    position: absolute; left: 6px; top: 2px; width: 40px; height: 40px; border-radius: 50%;
+    background: conic-gradient(from 20deg, #4cc9f0, #7b2ff7, #ff4d6d, #101736, #4cc9f0);
+    box-shadow: 0 0 12px rgba(76,201,240,0.8), inset 0 0 10px #05050f;
+  }
+  .pinball-icon .vortex::after {
+    content: ''; position: absolute; left: 13px; top: 13px; width: 14px; height: 14px;
+    border-radius: 50%; background: #05050f;
+  }
+  .pinball-icon .ball {
+    position: absolute; right: 0; top: 0; width: 13px; height: 13px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #bfeaff 55%, #5a7aa8);
+    box-shadow: 0 0 8px rgba(191,234,255,0.9);
+  }
+  .pinball-icon .flip-l, .pinball-icon .flip-r {
+    position: absolute; bottom: 1px; width: 20px; height: 6px; border-radius: 3px;
+  }
+  .pinball-icon .flip-l { left: 2px; background: #ff4d6d; box-shadow: 0 0 7px #ff4d6d; transform: rotate(-18deg); }
+  .pinball-icon .flip-r { right: 2px; background: #ffd93d; box-shadow: 0 0 7px #ffd93d; transform: rotate(18deg); }
   .footer {
     text-align: center; font-size: 11px; font-weight: 700;
     color: #8f8fc4; letter-spacing: 2px; padding: 6px 12px 2px;
@@ -144,7 +165,8 @@
    url : 遊戲網址（正式發佈後改成正式網址）
    icon: 圖示種類（目前有 tetris，之後可再加） */
 const GAMES = [
-  { name: '俄羅斯方塊', url: 'https://miluku0804.github.io/Tatris_1P-2P_7/', icon: 'tetris' }
+  { name: '俄羅斯方塊', url: 'https://miluku0804.github.io/Tatris_1P-2P_7/', icon: 'tetris' },
+  { name: '太空彈珠台', url: 'https://miluku0804.github.io/Space-Odyssey-Pinball/', icon: 'pinball' }
 ];
 const TOTAL_SLOTS = 20; // 4 x 5
 
@@ -153,7 +175,9 @@ const ICONS = {
     '<div class="b-r"></div><div class="b-r"></div><div></div>' +
     '<div></div><div class="b-g"></div><div class="b-g"></div>' +
     '<div class="b-b"></div><div class="b-b"></div><div class="b-y"></div>' +
-    '</div>'
+    '</div>',
+  pinball: '<div class="pinball-icon"><div class="vortex"></div><div class="ball"></div>' +
+    '<div class="flip-l"></div><div class="flip-r"></div></div>'
 };
 
 let audioCtx = null;
