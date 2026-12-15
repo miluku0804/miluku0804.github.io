@@ -106,25 +106,9 @@
   .b-g { background: #06d6a0; box-shadow: 0 0 7px #06d6a0; }
   .b-b { background: #4cc9f0; box-shadow: 0 0 7px #4cc9f0; }
   .b-y { background: #ffd93d; box-shadow: 0 0 7px #ffd93d; }
-  /* 太空彈珠台圖示：蟲洞漩渦＋彈珠＋擋板 */
-  .pinball-icon { position: relative; width: 52px; height: 52px; }
-  .pinball-icon .vortex {
-    position: absolute; left: 6px; top: 2px; width: 40px; height: 40px; border-radius: 50%;
-    background: conic-gradient(from 20deg, #4cc9f0, #7b2ff7, #ff4d6d, #101736, #4cc9f0);
-    box-shadow: 0 0 12px rgba(76,201,240,0.8), inset 0 0 10px #05050f;
-  }
-  .pinball-icon .vortex::after {
-    content: ''; position: absolute; left: 13px; top: 13px; width: 14px; height: 14px;
-    border-radius: 50%; background: #05050f;
-  }
-  .pinball-icon .ball {
-    position: absolute; right: 0; top: 0; width: 13px; height: 13px; border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #ffffff, #bfeaff 55%, #5a7aa8);
-    box-shadow: 0 0 8px rgba(191,234,255,0.9);
-  }
-  .pinball-icon .flip-l, .pinball-icon .flip-r {
-    position: absolute; bottom: 1px; width: 20px; height: 6px; border-radius: 3px;
-  }
+  /* 太空彈珠台圖示：銀色彈珠＋星空環繞（簡約線條霓虹） */
+  .pinball-icon { width: 56px; height: 56px; }
+  .pinball-icon svg { width: 100%; height: 100%; display: block; }
   .pinball-icon .flip-l { left: 2px; background: #ff4d6d; box-shadow: 0 0 7px #ff4d6d; transform: rotate(-18deg); }
   .pinball-icon .flip-r { right: 2px; background: #ffd93d; box-shadow: 0 0 7px #ffd93d; transform: rotate(18deg); }
   .footer {
@@ -176,7 +160,18 @@ const ICONS = {
     '<div></div><div class="b-g"></div><div class="b-g"></div>' +
     '<div class="b-b"></div><div class="b-b"></div><div class="b-y"></div>' +
     '</div>',
-  pinball: '<div class="pinball-icon"><div class="vortex"></div><div class="ball"></div>' +
+  pinball: '<div class="pinball-icon"><svg viewBox="0 0 100 100" fill="none">' +
+    '<defs><radialGradient id="chromeBall" cx="35%" cy="30%" r="80%">' +
+    '<stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="#cfe9ff"/>' +
+    '<stop offset="80%" stop-color="#7d9cc4"/><stop offset="100%" stop-color="#46638c"/></radialGradient></defs>' +
+    '<path d="M18 12 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5Z" fill="#ffd93d" style="filter:drop-shadow(0 0 5px #ffd93d)"/>' +
+    '<path d="M82 18 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z" fill="#4cc9f0" style="filter:drop-shadow(0 0 5px #4cc9f0)"/>' +
+    '<path d="M84 72 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2Z" fill="#ff4d6d" style="filter:drop-shadow(0 0 5px #ff4d6d)"/>' +
+    '<path d="M14 76 l1.8 4.5 4.5 1.8 -4.5 1.8 -1.8 4.5 -1.8 -4.5 -4.5 -1.8 4.5 -1.8Z" fill="#06d6a0" style="filter:drop-shadow(0 0 5px #06d6a0)"/>' +
+    '<circle cx="30" cy="86" r="2" fill="#fff"/><circle cx="70" cy="10" r="2" fill="#fff"/>' +
+    '<circle cx="10" cy="46" r="2" fill="#bfeaff"/><circle cx="91" cy="48" r="2" fill="#fff"/>' +
+    '<circle cx="50" cy="52" r="21" fill="url(#chromeBall)" style="filter:drop-shadow(0 0 9px rgba(191,234,255,.85))"/>' +
+    '<circle cx="42" cy="44" r="5" fill="#ffffff" opacity=".95"/></svg></div>' +
     '<div class="flip-l"></div><div class="flip-r"></div></div>'
 };
 
