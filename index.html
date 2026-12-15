@@ -107,8 +107,8 @@
   .b-b { background: #4cc9f0; box-shadow: 0 0 7px #4cc9f0; }
   .b-y { background: #ffd93d; box-shadow: 0 0 7px #ffd93d; }
   /* 太空彈珠台圖示：銀色彈珠＋星空環繞（簡約線條霓虹） */
-  .pinball-icon { width: 56px; height: 56px; }
-  .pinball-icon svg { width: 100%; height: 100%; display: block; }
+  .pinball-icon, .mary-icon { width: 56px; height: 56px; }
+  .pinball-icon svg, .mary-icon svg { width: 100%; height: 100%; display: block; }
   .pinball-icon .flip-l { left: 2px; background: #ff4d6d; box-shadow: 0 0 7px #ff4d6d; transform: rotate(-18deg); }
   .pinball-icon .flip-r { right: 2px; background: #ffd93d; box-shadow: 0 0 7px #ffd93d; transform: rotate(18deg); }
   .footer {
@@ -150,7 +150,8 @@
    icon: 圖示種類（目前有 tetris，之後可再加） */
 const GAMES = [
   { name: '俄羅斯方塊', url: 'https://miluku0804.github.io/Tatris_1P-2P_7/', icon: 'tetris' },
-  { name: '太空彈珠台', url: 'https://miluku0804.github.io/Space-Odyssey-Pinball/', icon: 'pinball' }
+  { name: '太空彈珠台', url: 'https://miluku0804.github.io/Space-Odyssey-Pinball/', icon: 'pinball' },
+  { name: '小瑪莉', url: 'https://miluku0804.github.io/Space-Mary/', icon: 'mary' }
 ];
 const TOTAL_SLOTS = 20; // 4 x 5
 
@@ -172,7 +173,16 @@ const ICONS = {
     '<circle cx="10" cy="46" r="2" fill="#bfeaff"/><circle cx="91" cy="48" r="2" fill="#fff"/>' +
     '<circle cx="50" cy="52" r="21" fill="url(#chromeBall)" style="filter:drop-shadow(0 0 9px rgba(191,234,255,.85))"/>' +
     '<circle cx="42" cy="44" r="5" fill="#ffffff" opacity=".95"/></svg></div>' +
-    '<div class="flip-l"></div><div class="flip-r"></div></div>'
+    '<div class="flip-l"></div><div class="flip-r"></div></div>',
+  mary: '<div class="mary-icon"><svg viewBox="0 0 100 100" fill="none">' +
+    '<circle cx="50.0" cy="10.0" r="3" fill="#22d3ee" style="filter:drop-shadow(0 0 3px #22d3ee)"/><circle cx="59.6" cy="11.2" r="3" fill="#f472b6" style="filter:drop-shadow(0 0 3px #f472b6)"/><circle cx="68.6" cy="14.6" r="3" fill="#facc15" style="filter:drop-shadow(0 0 3px #facc15)"/><circle cx="76.5" cy="20.1" r="3" fill="#4ade80" style="filter:drop-shadow(0 0 3px #4ade80)"/><circle cx="82.9" cy="27.3" r="3" fill="#22d3ee" style="filter:drop-shadow(0 0 3px #22d3ee)"/><circle cx="87.4" cy="35.8" r="3" fill="#f472b6" style="filter:drop-shadow(0 0 3px #f472b6)"/><circle cx="89.7" cy="45.2" r="3" fill="#facc15" style="filter:drop-shadow(0 0 3px #facc15)"/><circle cx="89.7" cy="54.8" r="3" fill="#4ade80" style="filter:drop-shadow(0 0 3px #4ade80)"/><circle cx="87.4" cy="64.2" r="3" fill="#22d3ee" style="filter:drop-shadow(0 0 3px #22d3ee)"/><circle cx="82.9" cy="72.7" r="3" fill="#f472b6" style="filter:drop-shadow(0 0 3px #f472b6)"/><circle cx="76.5" cy="79.9" r="3" fill="#facc15" style="filter:drop-shadow(0 0 3px #facc15)"/><circle cx="68.6" cy="85.4" r="3" fill="#4ade80" style="filter:drop-shadow(0 0 3px #4ade80)"/><circle cx="59.6" cy="88.8" r="3" fill="#22d3ee" style="filter:drop-shadow(0 0 3px #22d3ee)"/><circle cx="50.0" cy="90.0" r="3" fill="#f472b6" style="filter:drop-shadow(0 0 3px #f472b6)"/><circle cx="40.4" cy="88.8" r="3" fill="#facc15" style="filter:drop-shadow(0 0 3px #facc15)"/><circle cx="31.4" cy="85.4" r="3" fill="#4ade80" style="filter:drop-shadow(0 0 3px #4ade80)"/><circle cx="23.5" cy="79.9" r="3" fill="#22d3ee" style="filter:drop-shadow(0 0 3px #22d3ee)"/><circle cx="17.1" cy="72.7" r="3" fill="#f472b6" style="filter:drop-shadow(0 0 3px #f472b6)"/><circle cx="12.6" cy="64.2" r="3" fill="#facc15" style="filter:drop-shadow(0 0 3px #facc15)"/><circle cx="10.3" cy="54.8" r="3" fill="#4ade80" style="filter:drop-shadow(0 0 3px #4ade80)"/><circle cx="10.3" cy="45.2" r="3" fill="#22d3ee" style="filter:drop-shadow(0 0 3px #22d3ee)"/><circle cx="12.6" cy="35.8" r="3" fill="#f472b6" style="filter:drop-shadow(0 0 3px #f472b6)"/><circle cx="17.1" cy="27.3" r="3" fill="#facc15" style="filter:drop-shadow(0 0 3px #facc15)"/><circle cx="23.5" cy="20.1" r="3" fill="#4ade80" style="filter:drop-shadow(0 0 3px #4ade80)"/><circle cx="31.4" cy="14.6" r="3" fill="#22d3ee" style="filter:drop-shadow(0 0 3px #22d3ee)"/><circle cx="40.4" cy="11.2" r="3" fill="#f472b6" style="filter:drop-shadow(0 0 3px #f472b6)"/>' +
+    '<circle cx="50" cy="50" r="33" fill="none" stroke="#22d3ee" stroke-width="1.4" opacity=".55"/>' +
+    '<g fill="none" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 4px rgba(255,77,109,.9))">' +
+    '<path d="M50 41c-2.4-4.2-8.4-6-13.2-3-6 3.6-7.2 12-4.2 19.2 2.4 6.6 7.2 13.2 12 13.2 2.4 0 3.6-1.2 5.4-1.2s3 1.2 5.4 1.2c4.8 0 9.6-6.6 12-13.2 3-7.2 1.8-15.6-4.2-19.2-4.8-3-10.8-1.2-13.2 3Z" stroke="#ff4d6d" stroke-width="3.4"/>' +
+    '<path d="M50 41c0-4.8 1.8-8.4 5.4-11.4" stroke="#4ade80" stroke-width="3.4"/>' +
+    '<path d="M55.4 29.6c4.2-3.6 9.6-3.6 12.6-.6-1.8 4.2-6.6 6.6-11.4 5.4" stroke="#4ade80" stroke-width="3.4"/></g>' +
+    '<path d="M50 48l2 4.6 5 .6-3.7 3.4 1 4.9-4.3-2.4-4.3 2.4 1-4.9-3.7-3.4 5-.6Z" fill="#ffd93d" style="filter:drop-shadow(0 0 4px #ffd93d)"/>' +
+    '</svg></div>'
 };
 
 let audioCtx = null;
