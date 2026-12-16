@@ -1,0 +1,17 @@
+{
+  "name": "銀河探險 GALAXY ADVENTURE",
+  "short_name": "銀河探險",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#4a060d",
+  "theme_color": "#6d0d16",
+  "icons": [
+    {
+      "src": "https://gamebox-leaderboard.miluku0804.workers.dev/galaxy-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

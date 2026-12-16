@@ -108,6 +108,7 @@
   .b-y { background: #ffd93d; box-shadow: 0 0 7px #ffd93d; }
   /* 太空彈珠台圖示：銀色彈珠＋星空環繞（簡約線條霓虹） */
   .pinball-icon, .mary-icon { width: 56px; height: 56px; }
+  .galaxy-icon { width: 100%; height: 100%; border-radius: 14px; display: block; object-fit: cover; }
   .pinball-icon svg, .mary-icon svg { width: 100%; height: 100%; display: block; }
   .pinball-icon .flip-l { left: 2px; background: #ff4d6d; box-shadow: 0 0 7px #ff4d6d; transform: rotate(-18deg); }
   .pinball-icon .flip-r { right: 2px; background: #ffd93d; box-shadow: 0 0 7px #ffd93d; transform: rotate(18deg); }
@@ -151,11 +152,13 @@
 const GAMES = [
   { name: '俄羅斯方塊', url: 'https://miluku0804.github.io/Tatris_1P-2P_7/', icon: 'tetris' },
   { name: '太空彈珠台', url: 'https://miluku0804.github.io/Space-Odyssey-Pinball/', icon: 'pinball' },
-  { name: '小瑪莉', url: 'https://miluku0804.github.io/Space-Mary/', icon: 'mary' }
+  { name: '小瑪莉', url: 'https://miluku0804.github.io/Space-Mary/', icon: 'mary' },
+  { name: '銀河探險', url: 'https://miluku0804.github.io/Galaxy-Adventure/', icon: 'galaxy' }
 ];
 const TOTAL_SLOTS = 20; // 4 x 5
 
 const ICONS = {
+  galaxy: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/galaxy-icon-180.png" alt="銀河探險">',
   tetris: '<div class="blocks">' +
     '<div class="b-r"></div><div class="b-r"></div><div></div>' +
     '<div></div><div class="b-g"></div><div class="b-g"></div>' +
