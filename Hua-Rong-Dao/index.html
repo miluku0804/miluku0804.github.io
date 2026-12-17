@@ -622,78 +622,158 @@ function submitScore(fetchFn, name, total) {
   })).catch(() => ({ ok: false, status: 0 }));
 }
 
-/* ================= 音樂音效（Web Audio 合成戰鼓） ================= */
+/* ================= 音樂音效（Web Audio 合成古箏「月下竹影」E3） =================
+   小葉 2026-12-17 選定：輕柔古箏、慢起→漸強→轉慢平順起伏、循環播放。
+   旋律五聲音階 slow+flow+lively+end；arch=sin(pi*p)^1.3 控制速度/音量/琶音密度。
+   音色為 Karplus-Strong 撥弦即時合成（不嵌入 mp3），加 delay 殘響。 */
+const GUZHENG_MELODY = [
+  // slow
+  [74,2],[78,2],[76,1.5],[74,.5],[71,2],[69,2],[71,2],[74,3],
+  // flow
+  [74,1],[76,1],[78,1],[81,1.5],[78,.5],[76,1],[74,1],[71,1],[74,2],
+  [76,1],[78,1],[81,1],[83,1.5],[81,.5],[78,1],[76,1],[74,1],[76,2],
+  // lively
+  [74,.5],[76,.5],[78,1],[78,.5],[81,.5],[78,1],[76,.5],[74,.5],[76,1],[71,1],
+  [74,.5],[76,.5],[78,1],[81,.5],[83,.5],[81,1],[78,.5],[76,.5],[74,1.5],[0,.5],
+  [81,.5],[78,.5],[76,1],[78,.5],[76,.5],[74,1],[71,.5],[74,.5],[69,1],[71,1],
+  [74,.5],[76,.5],[78,1],[76,1],[74,2],
+  // end
+  [76,2],[74,2],[71,2],[69,2],[71,2],[74,3],[0,2]
+];
+/* 預算一輪事件表（秒）：arch 曲線首尾皆慢，循環接點平順無斷點 */
+function buildGuzhengEvents() {
+  const totalBeats = GUZHENG_MELODY.reduce((s, n) => s + n[1], 0);
+  const events = [];
+  let t = 0, beatPos = 0;
+  GUZHENG_MELODY.forEach(([m, d], i) => {
+    const p = beatPos / totalBeats;
+    const arch = Math.pow(Math.sin(Math.PI * Math.min(Math.max(p, 0), 1)), 1.3);
+    const beat = 0.68 + (0.46 - 0.68) * arch;      // 每拍秒數：慢→快→慢
+    const vel = 0.48 + (0.72 - 0.48) * arch;       // 音量：柔→強→柔
+    if (m) {
+      events.push({ t, midi: m, vel, pan: 0.05 });
+      const nArp = Math.round(arch * 1);            // 琶音密度隨 arch
+      for (let k = 0; k < nArp; k++) {
+        events.push({ t: t + (k + 1) * beat / (nArp + 1), midi: m - 12, vel: vel * 0.26, pan: -0.25 + 0.15 * k });
+      }
+    }
+    if (i % 4 === 0) {                              // 低音 38/45 交替
+      events.push({ t, midi: (i / 4) % 2 === 0 ? 38 : 45, vel: 0.32 + 0.25 * arch, pan: -0.1 });
+    }
+    t += d * beat; beatPos += d;
+  });
+  events.push({ t: 5, midi: 86, vel: 0.14, pan: 0.3 });            // 開頭高音泛音
+  events.push({ t: Math.max(0, t - 6), midi: 86, vel: 0.13, pan: 0.3 }); // 結尾前泛音
+  events.sort((a, b) => a.t - b.t);
+  return { events, loopDur: t };
+}
+const MUSIC_LEVEL = 0.28; // BGM 總音量壓低當背景陪襯：峰值明顯低於木牌音效，長時間不干擾思考
 const AudioEngine = {
-  ctx: null, master: null, noiseBuf: null, timer: null, beat: 0, nextBeatAt: 0, fluteIdx: 2,
-  enabled: true, caoY: 0,
+  ctx: null, master: null, musicBus: null, noiseBuf: null, timer: null,
+  enabled: true, pluckCache: {}, events: null, loopDur: 0,
+  loopStartAt: 0, nextIdx: 0, bgmPos: 0, scheduledThrough: 0,
   ensure() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
-    this.master = this.ctx.createGain();
+    const c = this.ctx;
+    this.master = c.createGain();
     this.master.gain.value = 0.9;
-    this.master.connect(this.ctx.destination);
-    const len = this.ctx.sampleRate;
-    this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    this.master.connect(c.destination);
+    // 音樂匯流排（暫停/開關淡入淡出）＋ delay feedback 殘響
+    this.musicBus = c.createGain();
+    this.musicBus.gain.value = 0;
+    this.musicBus.connect(this.master);
+    const delay = c.createDelay(1); delay.delayTime.value = 0.23;
+    const fb = c.createGain(); fb.gain.value = 0.32;
+    const damp = c.createBiquadFilter(); damp.type = 'lowpass'; damp.frequency.value = 1800;
+    const wet = c.createGain(); wet.gain.value = 0.16;
+    this.musicBus.connect(delay); delay.connect(damp); damp.connect(fb); fb.connect(delay);
+    delay.connect(wet); wet.connect(this.master);
+    const len = c.sampleRate;
+    this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const built = buildGuzhengEvents();
+    this.events = built.events; this.loopDur = built.loopDur;
     if (this.enabled) this.startBgm();
   },
-  drum(at, strength, freq) {
-    const c = this.ctx;
-    const osc = c.createOscillator(), g = c.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq || 92, at);
-    osc.frequency.exponentialRampToValueAtTime(46, at + 0.28);
-    g.gain.setValueAtTime(strength, at);
-    g.gain.exponentialRampToValueAtTime(0.001, at + 0.34);
-    osc.connect(g).connect(this.master);
-    osc.start(at); osc.stop(at + 0.4);
-    const src = c.createBufferSource(); src.buffer = this.noiseBuf;
-    const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
-    const ng = c.createGain();
-    ng.gain.setValueAtTime(strength * 0.5, at);
-    ng.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
-    src.connect(f).connect(ng).connect(this.master);
-    src.start(at, Math.random()); src.stop(at + 0.15);
+  /* Karplus-Strong 撥弦 buffer（依 midi 快取） */
+  pluckBuffer(midi) {
+    if (this.pluckCache[midi]) return this.pluckCache[midi];
+    const c = this.ctx, sr = c.sampleRate;
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    const dur = 2.8, n = Math.floor(sr * dur), N = Math.max(2, Math.round(sr / freq));
+    const buf = c.createBuffer(1, n, sr);
+    const out = buf.getChannelData(0);
+    const ring = new Float32Array(N);
+    let prev = 0;
+    for (let i = 0; i < N; i++) { // 噪聲激發＋低通，柔和起音
+      const white = Math.random() * 2 - 1;
+      prev = prev * 0.55 + white * 0.45;
+      ring[i] = prev;
+    }
+    const dampF = freq < 300 ? 0.996 : 0.9945;
+    let idx = 0, peak = 0.0001;
+    for (let i = 0; i < n; i++) {
+      const cur = ring[idx], nxt = ring[(idx + 1) % N];
+      ring[idx] = dampF * 0.5 * (cur + nxt);
+      const t = i / sr;
+      out[i] = cur + 0.12 * Math.sin(2 * Math.PI * freq * 2 * t) * Math.exp(-t * 2.2);
+      if (Math.abs(out[i]) > peak) peak = Math.abs(out[i]);
+      idx = (idx + 1) % N;
+    }
+    const attack = Math.floor(sr * 0.004), norm = 0.9 / peak;
+    for (let i = 0; i < n; i++) out[i] *= norm * (i < attack ? i / attack : 1);
+    this.pluckCache[midi] = buf;
+    return buf;
   },
-  flute(at) {
-    const notes = [587.33, 659.25, 783.99, 880, 1046.5];
-    this.fluteIdx = Math.max(0, Math.min(notes.length - 1, this.fluteIdx + (Math.random() < 0.5 ? -1 : 1)));
-    const c = this.ctx, osc = c.createOscillator(), g = c.createGain();
-    osc.type = 'sine'; osc.frequency.value = notes[this.fluteIdx];
-    const lfo = c.createOscillator(), lfoG = c.createGain();
-    lfo.frequency.value = 5.2; lfoG.gain.value = 4;
-    lfo.connect(lfoG).connect(osc.frequency);
-    g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(0.045, at + 0.12);
-    g.gain.setValueAtTime(0.045, at + 0.85);
-    g.gain.linearRampToValueAtTime(0, at + 1.25);
-    osc.connect(g).connect(this.master);
-    osc.start(at); osc.stop(at + 1.3); lfo.start(at); lfo.stop(at + 1.3);
+  pluck(at, midi, vel, pan, dest) {
+    const c = this.ctx;
+    const src = c.createBufferSource(); src.buffer = this.pluckBuffer(midi);
+    const g = c.createGain(); g.gain.value = vel * 0.4; // 輕柔，不蓋木牌音效
+    let node = g;
+    if (c.createStereoPanner) {
+      const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan || 0));
+      g.connect(p); node = p;
+    }
+    src.connect(g); node.connect(dest || this.musicBus);
+    src.start(at);
   },
   startBgm() {
-    if (!this.ctx || this.timer) return;
-    this.nextBeatAt = this.ctx.currentTime + 0.1;
-    this.timer = setInterval(() => {
-      if (!this.enabled) return;
-      while (this.nextBeatAt < this.ctx.currentTime + 0.35) {
-        const at = Math.max(this.nextBeatAt, this.ctx.currentTime);
-        const b = this.beat % 8;
-        if (b === 0) this.drum(at, 0.34, 88);
-        else if (b === 3) this.drum(at, 0.16, 120);
-        else if (b === 4) this.drum(at, 0.26, 96);
-        else if (b === 6) this.drum(at, 0.13, 135);
-        if (this.caoY >= 2 && (b === 2 || b === 7)) this.drum(at, 0.11, 150); // 曹操接近出口鼓點稍密
-        if (b === 0 && Math.random() < 0.55) this.flute(at + 0.05);
-        const interval = this.caoY >= 2 ? 0.74 : 0.95; // 慢節奏不催促
-        this.nextBeatAt = at + interval;
-        this.beat++;
+    if (!this.ctx || this.timer || !this.enabled) return;
+    const c = this.ctx, now = c.currentTime;
+    this.loopStartAt = now + 0.08 - this.bgmPos;
+    this.nextIdx = this.events.findIndex(e => e.t > this.bgmPos);
+    if (this.nextIdx < 0) { this.nextIdx = 0; this.loopStartAt += this.loopDur; }
+    this.scheduledThrough = now;
+    this.musicBus.gain.cancelScheduledValues(now);
+    this.musicBus.gain.setTargetAtTime(MUSIC_LEVEL, now, 0.25); // 淡入到背景音量
+    const tick = () => { // lookahead scheduler，避免 setInterval 漂移
+      while (true) {
+        const ev = this.events[this.nextIdx];
+        const at = this.loopStartAt + ev.t;
+        if (at >= c.currentTime + 0.4) break;
+        if (at >= c.currentTime - 0.05) this.pluck(Math.max(at, c.currentTime), ev.midi, ev.vel, ev.pan);
+        this.scheduledThrough = Math.max(this.scheduledThrough, at);
+        this.nextIdx++;
+        if (this.nextIdx >= this.events.length) { this.nextIdx = 0; this.loopStartAt += this.loopDur; }
       }
-    }, 200);
+    };
+    tick();
+    this.timer = setInterval(tick, 100);
   },
-  stopBgm() { if (this.timer) { clearInterval(this.timer); this.timer = null; } },
+  stopBgm() {
+    if (!this.ctx) return;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    const now = this.ctx.currentTime;
+    // 記住播放位置（跳過已排程的 lookahead 段，避免重播重疊），下次從此續播
+    const posAt = Math.max(now, this.scheduledThrough);
+    this.bgmPos = ((posAt - this.loopStartAt) % this.loopDur + this.loopDur) % this.loopDur;
+    this.musicBus.gain.cancelScheduledValues(now);
+    this.musicBus.gain.setTargetAtTime(0, now, 0.08); // 淡出，已排音符自然衰減不爆音
+  },
   setEnabled(on) {
     this.enabled = on;
     if (!this.ctx) return;
@@ -723,19 +803,20 @@ const AudioEngine = {
     osc.connect(g).connect(this.master);
     osc.start(at); osc.stop(at + 0.12);
   },
-  win() {
+  win() { // 過關：古箏上行琶音＋輕鑼，與 BGM 協調
     if (!this.ctx) return;
     const c = this.ctx, at = c.currentTime;
-    [196, 294, 392, 523].forEach((fq, i) => { // 鑼：非諧和泛音
+    [62, 66, 69, 74, 78, 81, 86].forEach((m, i) => {
+      this.pluck(at + i * 0.11, m, 0.55, -0.2 + i * 0.07, this.master);
+    });
+    [196, 294, 392].forEach((fq, i) => { // 輕鑼泛音（音量壓低）
       const osc = c.createOscillator(), g = c.createGain();
       osc.type = 'sine'; osc.frequency.value = fq * 1.007;
-      g.gain.setValueAtTime(0.11 - i * 0.02, at);
-      g.gain.exponentialRampToValueAtTime(0.001, at + 1.8);
+      g.gain.setValueAtTime(0.035 - i * 0.008, at + 0.55);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 2.2);
       osc.connect(g).connect(this.master);
-      osc.start(at); osc.stop(at + 1.9);
+      osc.start(at + 0.55); osc.stop(at + 2.3);
     });
-    for (let i = 0; i < 5; i++) this.drum(at + i * 0.13, 0.2 + i * 0.05, 92);
-    this.drum(at + 0.72, 0.42, 82);
   }
 };
 
@@ -775,7 +856,6 @@ function renderHud() {
   $('levelName').textContent = level.name + '・' + level.tier;
   $('stepsEl').textContent = String(core.steps).padStart(3, '0');
   $('timeEl').textContent = fmtTime(core.timeSec);
-  AudioEngine.caoY = (core.positions[core.caoIndex] / 4) | 0;
 }
 function renderPieces() {
   core.pieces.forEach((p, i) => {
@@ -1137,7 +1217,7 @@ if (typeof window !== 'undefined') {
     compareEntries, qualifies, fetchBoard, submitScore,
     STORE_KEY, LB_API, LB_GAME, LB_NAME_KEY, GOAL_POS,
     get store() { return store; }, get level() { return level; }, get core() { return core; },
-    loadLevel, openSelect, openSettle
+    loadLevel, openSelect, openSettle, AudioEngine, buildGuzhengEvents, MUSIC_LEVEL
   };
 }
 </script>
