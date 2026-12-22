@@ -62,16 +62,44 @@
       0 0 16px rgba(76,201,240,0.7),
       0 0 32px rgba(0,150,255,0.5);
   }
-  /* ===== 遊戲格 4x5 ===== */
+  /* ===== 遊戲格 4x3 ===== */
   .grid {
-    flex: 1; min-height: 0;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(5, 1fr);
-    gap: 12px 8px;
-    padding: 20px 16px 8px;
+    grid-template-rows: repeat(3, 1fr);
+    gap: 10px 8px;
+    padding: 16px 16px 10px;
     align-items: center;
   }
+  /* ===== 英雄榜看板 ===== */
+  .hero {
+    flex: 1; min-height: 0;
+    margin: 2px 16px 4px;
+    border: 2px solid #4cc9f0;
+    border-radius: 16px;
+    background: rgba(8, 18, 38, 0.62);
+    box-shadow: 0 0 14px rgba(76,201,240,0.55), inset 0 0 18px rgba(76,201,240,0.14);
+    padding: 10px 16px 8px;
+    display: flex; flex-direction: column;
+    cursor: pointer;
+  }
+  .hero-title {
+    font-size: 17px; font-weight: 900; letter-spacing: 2px; color: #b8f1ff;
+    text-shadow: 0 0 8px rgba(76,201,240,0.9), 0 0 20px rgba(0,150,255,0.55);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .hero-rows { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
+  .hero-row { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 1.35; }
+  .hero-mode { width: 34px; flex: none; font-weight: 900; color: #4cc9f0; }
+  .hero-rank { width: 30px; flex: none; text-align: center; font-weight: 900; }
+  .hero-name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hero-name.champ { color: #ffd93d; }
+  .hero-meta { flex: none; color: #9a9ad0; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .hero-score { flex: none; min-width: 58px; text-align: right; font-weight: 900; color: #ffd93d; white-space: nowrap; }
+  .hero-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: #9a9ad0; font-size: 15px; font-weight: 700; letter-spacing: 1px; text-align: center; }
+  .hero-dots { display: flex; justify-content: center; gap: 6px; padding-top: 4px; }
+  .hero-dots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(150,150,225,0.35); }
+  .hero-dots span.on { background: #4cc9f0; box-shadow: 0 0 7px #4cc9f0; }
   .slot { text-align: center; cursor: pointer; }
   .icon {
     --size: min(72px, 18vw);
@@ -140,6 +168,11 @@
     </div>
   </div>
   <div class="grid" id="grid"></div>
+  <div class="hero" id="hero">
+    <div class="hero-title" id="heroTitle">🏆 英雄榜</div>
+    <div class="hero-rows" id="heroRows"><div class="hero-empty">英雄榜載入中…</div></div>
+    <div class="hero-dots" id="heroDots"></div>
+  </div>
   <div class="footer">點圖示進入遊戲 ・ 新遊戲做好就上架</div>
 </div>
 <div id="toast"></div>
@@ -149,16 +182,20 @@
    name: 顯示名稱
    url : 遊戲網址（正式發佈後改成正式網址）
    icon: 圖示種類（目前有 tetris，之後可再加） */
+/* board: 雲端排行榜編號；boards: 多模式榜（每模式冠亞軍合一頁）；
+   format: 分數顯示方式 score/galaxy/huarong/yakyu；boardTitle: 英雄榜標題名（省略用 name）
+   新遊戲上架只要在這裡加一筆，圖示格與英雄榜輪播頁會自動增加 */
 const GAMES = [
-  { name: '俄羅斯方塊', url: 'https://miluku0804.github.io/Tatris_1P-2P_7/', icon: 'tetris' },
-  { name: '太空彈珠台', url: 'https://miluku0804.github.io/Space-Odyssey-Pinball/', icon: 'pinball' },
-  { name: '小瑪莉', url: 'https://miluku0804.github.io/Space-Mary/', icon: 'mary' },
-  { name: '銀河探險', url: 'https://miluku0804.github.io/Galaxy-Adventure/', icon: 'galaxy' },
-  { name: '華容道', url: 'https://miluku0804.github.io/Hua-Rong-Dao/', icon: 'huarong' },
-  { name: '四色牌', url: 'https://miluku0804.github.io/Si-Se-Pai/', icon: 'sicolor' },
-  { name: '野球拳', url: 'https://miluku0804.github.io/Yakyu-Ken/', icon: 'yakyu' }
+  { name: '俄羅斯方塊', url: 'https://miluku0804.github.io/Tatris_1P-2P_7/', icon: 'tetris', board: 'tetris', format: 'score' },
+  { name: '太空彈珠台', url: 'https://miluku0804.github.io/Space-Odyssey-Pinball/', icon: 'pinball', board: 'pinball', format: 'score' },
+  { name: '小瑪莉', url: 'https://miluku0804.github.io/Space-Mary/', icon: 'mary', board: 'mary', format: 'score' },
+  { name: '銀河探險', url: 'https://miluku0804.github.io/Galaxy-Adventure/', icon: 'galaxy', board: 'galaxy', format: 'galaxy' },
+  { name: '華容道', url: 'https://miluku0804.github.io/Hua-Rong-Dao/', icon: 'huarong', board: 'huarong', format: 'huarong' },
+  { name: '四色牌', boardTitle: '四色牌・十胡仔', url: 'https://miluku0804.github.io/Si-Se-Pai/', icon: 'sicolor',
+    boards: [ { label: '1局', board: 'sicolor1' }, { label: '3局', board: 'sicolor3' }, { label: '5局', board: 'sicolor5' } ], format: 'score' },
+  { name: '野球拳', url: 'https://miluku0804.github.io/Yakyu-Ken/', icon: 'yakyu', board: 'yakyu', format: 'yakyu' }
 ];
-const TOTAL_SLOTS = 20; // 4 x 5
+const TOTAL_SLOTS = Math.max(12, Math.ceil(GAMES.length / 4) * 4); // 4 x 3 起
 
 const ICONS = {
   galaxy: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/galaxy-icon-180.png" alt="銀河探險">',
@@ -235,6 +272,80 @@ for (let i = 0; i < TOTAL_SLOTS; i++) {
   }
   grid.appendChild(slot);
 }
+
+
+/* ===== 英雄榜：依 GAMES 清單輪播各遊戲雲端排行榜前 5 名 ===== */
+const BOARD_API = 'https://gamebox-leaderboard.miluku0804.workers.dev/api/leaderboard?game=';
+const MEDALS = ['🥇', '🥈', '🥉', '4', '5'];
+const boardData = {};   // boardId -> entries array，或 null（抓取失敗）
+let heroPage = 0, heroTimer = null, heroLoaded = false;
+
+function esc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtScore(n) { return Number(n || 0).toLocaleString('en-US'); }
+function rowHtml(rank, e, format, modeLabel) {
+  let meta = '', score = fmtScore(e.score);
+  if (format === 'galaxy') meta = '存活 ' + esc(e.duration || '');
+  else if (format === 'huarong') { meta = esc(e.duration || ''); score = '通關' + esc(e.levels) + '關・' + esc(e.steps) + '步'; }
+  else if (format === 'yakyu') meta = esc(e.mode || '') + ' ' + esc(e.duration || '');
+  return '<div class="hero-row">' +
+    (modeLabel !== undefined ? '<div class="hero-mode">' + esc(modeLabel) + '</div>' : '') +
+    '<div class="hero-rank">' + MEDALS[rank] + '</div>' +
+    '<div class="hero-name' + (rank === 0 ? ' champ' : '') + '">' + esc(e.name) + '</div>' +
+    (meta ? '<div class="hero-meta">' + meta + '</div>' : '') +
+    '<div class="hero-score">' + score + '</div></div>';
+}
+function renderHero() {
+  const game = GAMES[heroPage];
+  document.getElementById('heroTitle').textContent = '🏆 英雄榜・' + (game.boardTitle || game.name);
+  const dots = document.getElementById('heroDots');
+  dots.innerHTML = GAMES.map((_, i) => '<span class="' + (i === heroPage ? 'on' : '') + '"></span>').join('');
+  const rows = document.getElementById('heroRows');
+  if (!heroLoaded) { rows.innerHTML = '<div class="hero-empty">英雄榜載入中…</div>'; return; }
+  let html = '';
+  if (game.boards) {
+    // 多模式：每模式冠軍＋亞軍，模式標籤只在冠軍行
+    let any = false, failed = false;
+    for (const m of game.boards) {
+      const list = boardData[m.board];
+      if (!list) { failed = true; continue; }
+      for (let r = 0; r < 2; r++) {
+        if (list[r]) { html += rowHtml(r, list[r], game.format, r === 0 ? m.label : ''); any = true; }
+        else html += '<div class="hero-row"><div class="hero-mode">' + (r === 0 ? esc(m.label) : '') +
+          '</div><div class="hero-rank">' + MEDALS[r] + '</div><div class="hero-name" style="color:#9a9ad0">' +
+          (r === 0 ? '尚無紀錄，等你來挑戰' : '—') + '</div></div>';
+      }
+    }
+    if (!any && failed) html = '<div class="hero-empty">連網後更新英雄榜</div>';
+  } else {
+    const list = boardData[game.board];
+    if (!list) html = '<div class="hero-empty">連網後更新英雄榜</div>';
+    else if (!list.length) html = '<div class="hero-empty">尚無紀錄，等你來挑戰</div>';
+    else html = list.slice(0, 5).map((e, i) => rowHtml(i, e, game.format)).join('');
+  }
+  rows.innerHTML = html;
+}
+function heroNext() {
+  heroPage = (heroPage + 1) % GAMES.length;
+  renderHero();
+  clearInterval(heroTimer);
+  heroTimer = setInterval(heroNext, 3000);
+}
+document.getElementById('hero').addEventListener('click', () => { blip(660); heroNext(); });
+renderHero();
+heroTimer = setInterval(heroNext, 3000);
+(function loadBoards() {
+  const ids = [];
+  GAMES.forEach(g => { if (g.boards) g.boards.forEach(m => ids.push(m.board)); else if (g.board) ids.push(g.board); });
+  Promise.all(ids.map(id =>
+    fetch(BOARD_API + encodeURIComponent(id))
+      .then(r => r.json())
+      .then(d => { boardData[id] = (d && d.ok && Array.isArray(d.leaderboard)) ? d.leaderboard : null; })
+      .catch(() => { boardData[id] = null; })
+  )).then(() => { heroLoaded = true; renderHero(); });
+})();
 
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
