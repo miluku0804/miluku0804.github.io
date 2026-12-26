@@ -195,7 +195,9 @@ const GAMES = [
   { name: '華容道', url: 'https://miluku0804.github.io/Hua-Rong-Dao/', icon: 'huarong', board: 'huarong', format: 'huarong' },
   { name: '四色牌', boardTitle: '四色牌・十胡仔', url: 'https://miluku0804.github.io/Si-Se-Pai/', icon: 'sicolor',
     boards: [ { label: '1局', board: 'sicolor1' }, { label: '3局', board: 'sicolor3' }, { label: '5局', board: 'sicolor5' } ], format: 'score' },
-  { name: '野球拳', url: 'https://miluku0804.github.io/Yakyu-Ken/', icon: 'yakyu', board: 'yakyu', format: 'yakyu' }
+  { name: '野球拳', url: 'https://miluku0804.github.io/Yakyu-Ken/', icon: 'yakyu', board: 'yakyu', format: 'yakyu' },
+  { name: '湊一桌', url: 'https://miluku0804.github.io/Cou-Yi-Zhuo/', icon: 'mahjong',
+    boards: [ { label: '4局', board: 'mahjong4' }, { label: '8局', board: 'mahjong8' } ], format: 'score' }
 ];
 const TOTAL_SLOTS = Math.max(12, Math.ceil(GAMES.length / 4) * 4); // 4 x 3 起
 
@@ -204,6 +206,7 @@ const ICONS = {
   huarong: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/huarong-icon-180.png" alt="華容道">',
   sicolor: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/sicolor-icon-180.png" alt="四色牌">',
   yakyu: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/yakyu-icon-180.png" alt="野球拳">',
+  mahjong: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/mahjong-icon-180.png" alt="湊一桌">',
   tetris: '<div class="blocks">' +
     '<div class="b-r"></div><div class="b-r"></div><div></div>' +
     '<div></div><div class="b-g"></div><div class="b-g"></div>' +
@@ -305,7 +308,7 @@ function renderHero() {
   const dots = document.getElementById('heroDots');
   dots.innerHTML = GAMES.map((_, i) => '<span class="' + (i === heroPage ? 'on' : '') + '"></span>').join('');
   const rows = document.getElementById('heroRows');
-  rows.classList.toggle('six', !!game.boards);
+  rows.classList.toggle('six', !!game.boards && game.boards.length > 2);
   if (!heroLoaded) { rows.innerHTML = '<div class="hero-empty">英雄榜載入中…</div>'; return; }
   let html = '';
   if (game.boards) {
