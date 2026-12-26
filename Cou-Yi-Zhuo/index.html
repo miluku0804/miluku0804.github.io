@@ -88,7 +88,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#2a0508;font-family:
 .btn:active{transform:scale(.94)}
 .btn.hu{background:linear-gradient(180deg,#e53935,#b71c1c);border-color:#ffd76a;box-shadow:0 0 0 2px rgba(255,215,106,.8),0 3px 8px rgba(0,0,0,.5);font-size:22px}
 .btn.pass{background:linear-gradient(180deg,#7d8a8a,#5c6a6a);border-color:#43504f;color:#eee}
-.btn.hintbtn{height:34px;font-size:14px;background:linear-gradient(180deg,#ffd76a,#f0a832);color:#5a3400;border-color:#a86e00}
 .hint{position:absolute;left:50%;transform:translateX(-50%);top:301px;z-index:50;background:#fff8e1;border:1.5px solid #d9b45c;color:#6d4c00;font-weight:800;font-size:13px;border-radius:8px;padding:3px 10px;display:none;white-space:nowrap}
 .hint.on{display:block}
 #toast{position:absolute;left:50%;transform:translateX(-50%);top:44px;z-index:70;background:rgba(20,10,5,.88);border:1.5px solid #d9b45c;color:#ffe9a8;font-weight:800;font-size:15px;border-radius:10px;padding:6px 16px;display:none;white-space:nowrap}
@@ -99,7 +98,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#2a0508;font-family:
 .ht svg{width:100%;height:100%;display:block;pointer-events:none}
 .ht.raised{transform:translateY(-13px);border-color:#f0a832;box-shadow:0 0 0 2.5px #ffd76a,0 6px 8px rgba(0,0,0,.45)}
 .ht.drawn{margin-left:11px}
-.ht.suggest{box-shadow:0 0 0 2.5px #4fc3f7,0 3px 4px rgba(0,0,0,.4)}
 #pmeld{position:absolute;right:172px;top:305px;z-index:55;display:flex;align-items:center;gap:6px}
 #pmeld .lab{color:#ffe9a8;font-size:11px;font-weight:800;text-shadow:0 1px 2px #000;white-space:nowrap}
 #pmeld .row{display:flex;gap:2px;align-items:center}
@@ -221,7 +219,6 @@ table.settle td:last-child{text-align:right;font-weight:900;color:#ffd76a}
 </div></div>
 
 <div class="overlay" id="setScr"><div class="panel"><h2>設定</h2>
-<div class="setrow">輔助提示<div class="seg" id="hintSeg"><div data-v="0">不提示</div><div data-v="1">聽牌提示</div><div data-v="2">全程建議</div></div></div>
 <div class="setrow">音效<div class="seg" id="sndSeg"><div data-v="1">開</div><div data-v="0">關</div></div></div>
 <div class="setrow">角色語音<div class="seg" id="voiceSeg"><div data-v="1">開</div><div data-v="0">關</div></div></div>
 <div class="setrow">背景音樂<div class="seg" id="musicSeg"><div data-v="1">開</div><div data-v="0">關</div></div></div>
@@ -1318,7 +1315,9 @@ const LINES={
  qq:{open:'欸欸欸，我來湊一桌啦！',chi:'吃！',pong:'碰碰碰！',kong:'槓！好運來了啦～',hu:'欸？就這樣胡了？新手運啦，哈哈！',lose:'嗚嗚，被胡了啦',deal:'啊！放槍了啦…',idle:'嗯嗯，打哪一張好呢～'},
  zhezhe:{open:'來吧！今天我要大殺四方！',chi:'吃！衝啊！',pong:'碰！氣勢不能輸！',kong:'槓！燃燒吧！',hu:'胡啦！熱血沸騰啦！',lose:'可惡，下次我一定討回來！',deal:'哇靠，失算了啦！',idle:'來吧來吧，下一張！'}
 };
-const settings=Object.assign({hint:1,sound:1,speed:1,voice:1,music:1},JSON.parse(localStorage.getItem('couyizhuo-set')||'{}'));
+const AUTOTEST=false; /* 正式版無自動測試模式（part2 的測試分支保留但不啟用） */
+const settings=Object.assign({sound:1,speed:1,voice:1,music:1},JSON.parse(localStorage.getItem('couyizhuo-set')||'{}'));
+delete settings.hint; /* 提示功能已移除，清掉舊存檔的 hint 設定 */
 function saveSet(){localStorage.setItem('couyizhuo-set',JSON.stringify(settings))}
 const SPEED=[900,620,340];
 let G=null; // game state
@@ -1447,17 +1446,22 @@ const ACTION_VOICE={hu:{rate:1.12,pitch:1.08,volume:1},kong:{rate:1.08,pitch:1.0
    缺檔才退回 speechSynthesis。QQ20歲活潑女孩/哲哲熱血20歲男孩/
    阿娟30歲鄰家大姐姐/阿榮25歲台語8+9/美玲姐50歲大嬸國台混合/福哥50歲江湖大哥國台混合 */
 let curVoiceAudio=null;
+let voiceBusyUntil=0; /* 目前語音預計播完的時間戳（催牌排程要等它播完+1秒） */
 function stopVoiceAudio(){if(curVoiceAudio){try{curVoiceAudio.pause();curVoiceAudio.currentTime=0}catch(e){}
- curVoiceAudio=null}clearTimeout(duckTimer);duckMusic(false)}
+ curVoiceAudio=null}voiceBusyUntil=0;clearTimeout(duckTimer);duckMusic(false)}
 function playVoiceClip(charId,text,action,clipKey){
  const src=(typeof VOICES!=='undefined')&&VOICES[charId+'-'+clipKey];
  if(!src)return false;
  try{stopVoiceAudio();
   if('speechSynthesis' in window)try{speechSynthesis.cancel()}catch(e){}
   const a=new Audio(src);a.volume=1;curVoiceAudio=a;
+  voiceBusyUntil=Date.now()+text.length*300+600; /* 先估，metadata 到再校正 */
+  a.onloadedmetadata=()=>{if(curVoiceAudio===a&&isFinite(a.duration))
+   voiceBusyUntil=Date.now()+a.duration*1000};
   window.__mjVoiceLog.push({char:charId,text,action:action||null,clip:charId+'-'+clipKey,source:'prerecorded'});
   duckMusic(true);
-  const done=()=>{if(curVoiceAudio===a)curVoiceAudio=null;clearTimeout(duckTimer);duckMusic(false)};
+  const done=()=>{if(curVoiceAudio===a){curVoiceAudio=null;voiceBusyUntil=Date.now()}
+   clearTimeout(duckTimer);duckMusic(false)};
   a.onended=done;a.onerror=done;
   duckTimer=setTimeout(done,7000);
   const pr=a.play();if(pr&&pr.catch)pr.catch(()=>{done();speakSynth(charId,text,action)});
@@ -1479,8 +1483,9 @@ function speakSynth(charId,text,action){if(!settings.voice||!text)return;
   u.pitch=pitch;u.rate=rate;u.volume=volume;
   window.__mjVoiceLog.push({char:charId,text,action:action||null,voice:a.voice,
    pitch,rate,volume,lang:u.lang});
+  voiceBusyUntil=Date.now()+Math.max(900,text.length*340/rate);
   duckMusic(true);clearTimeout(duckTimer);
-  const unduck=()=>{clearTimeout(duckTimer);duckMusic(false)};
+  const unduck=()=>{voiceBusyUntil=Date.now();clearTimeout(duckTimer);duckMusic(false)};
   u.onend=unduck;u.onerror=unduck;
   duckTimer=setTimeout(unduck,Math.max(900,text.length*340/rate));
   speechSynthesis.speak(u)}catch(e){duckMusic(false)}}
@@ -1592,7 +1597,7 @@ window.__mjImpatience={log:[],firstDelay:IMP_FIRST,nextDelay:IMP_NEXT,lines:IMP_
 function impOverlayOpen(){return['pauseScr','setScr','rulesScr','quitScr','handEndScr','matchEndScr','startScr','lbScr']
  .some(id=>$(id).classList.contains('on'))}
 function impPlayerPending(){if($('choices').classList.contains('on'))return true;
- if(document.querySelectorAll('#btns .btn:not(.hintbtn)').length)return true;
+ if(document.querySelectorAll('#btns .btn').length)return true;
  return G&&G.turn===0&&G.hands[0].length%3===2}
 function armImpatience(delay){clearTimeout(impTimer);impTimer=setTimeout(fireImpatience,delay)}
 function startImpatience(){impWaiting=true;armImpatience(IMP_FIRST)}
@@ -1602,6 +1607,9 @@ function resumeImpatience(){if(impWaiting&&G&&G.playing&&!paused)armImpatience(I
 function fireImpatience(){if(!impWaiting)return;
  if(!G||!G.playing||!impPlayerPending()){stopImpatience();return}
  if(paused||impOverlayOpen()){armImpatience(3000);return}
+ /* 前一句語音還沒唸完：等它播完再等1秒才開口，不搶話 */
+ if(settings.voice&&Date.now()<voiceBusyUntil+1000){
+  armImpatience(voiceBusyUntil+1000-Date.now());return}
  const seat=[1,2,3][impSeatPtr%3];impSeatPtr++; /* 依座位輪流，不連講同一位 */
  const c=charOf(seat),pool=IMP_LINES[c.id]||[];
  let li=Math.floor(Math.random()*pool.length);
@@ -1611,7 +1619,9 @@ function fireImpatience(){if(!impWaiting)return;
  setExpr(seat,'determined',1700); /* 不耐煩表情/特效 */
  bubble(seat,line,true,3400);speakLine(c.id,line,'impatience','imp'+li); /* 泡泡+語音同步，語音關閉只顯示泡泡 */
  window.__mjImpatience.log.push({seat,char:c.id,line,t:Date.now()});
- armImpatience(IMP_NEXT)}
+ /* 8秒輪替為基本節奏；語音較長時以下一句「播完+1秒」為下限 */
+ armImpatience(settings.voice?
+  Math.max(IMP_NEXT,voiceBusyUntil-Date.now()+1000):IMP_NEXT)}
 function toast(text,ms){const t=$('toast');t.textContent=text;t.classList.add('on');
  clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),ms||1800)}
 
@@ -1651,11 +1661,11 @@ function renderHand(){const hand=G.hands[0],drawn=G.drawn[0];
  G._display=rest.concat(drawn!=null?[drawn]:[]);
  $('hand').innerHTML=G._display.map((t,i)=>{
   const isDrawn=drawn!=null&&i===G._display.length-1;
-  return `<div class="ht${isDrawn?' drawn':''}${i===raisedIdx?' raised':''}${t===suggestTile&&settings.hint===2?' suggest':''}" data-i="${i}">${faceSVG(t)}</div>`}).join('');
+  return `<div class="ht${isDrawn?' drawn':''}${i===raisedIdx?' raised':''}" data-i="${i}">${faceSVG(t)}</div>`}).join('');
  document.querySelectorAll('.ht').forEach(el=>el.onclick=()=>onTileTap(+el.dataset.i))}
 function renderAll(){renderPlates();renderDisplay();renderWalls();renderMelds();renderStream();renderHand();updateHintBar()}
 function updateHintBar(){const bar=$('hintBar');
- if(!G||!G.playing||settings.hint===0){bar.classList.remove('on');return}
+ if(!G||!G.playing){bar.classList.remove('on');return}
  if(G.turn!==0){bar.classList.remove('on');return}
  const meldCount=G.melds[0].length;
  let waits=[];
@@ -1671,20 +1681,8 @@ function showButtons(list){ // [{label,cls,fn}] 玩家做決定：開始催牌�
  startImpatience();
  const b=$('btns');b.innerHTML='';
  list.forEach(x=>{const d=document.createElement('div');d.className='btn '+(x.cls||'');
-  d.textContent=x.label;d.onclick=()=>{stopImpatience();hideButtons();x.fn()};b.appendChild(d)});
- if(settings.hint>0&&G&&G.playing){const h=document.createElement('div');
-  h.className='btn hintbtn';h.textContent='提示';h.onclick=onHint;B_append(h)}
- function B_append(el){b.appendChild(el)}}
-function hideButtons(){const b=$('btns');b.innerHTML='';
- if(settings.hint>0&&G&&G.playing){const h=document.createElement('div');
-  h.className='btn hintbtn';h.textContent='提示';h.onclick=onHint;b.appendChild(h)}}
-function onHint(){if(!G||G.turn!==0)return;
- const ev=E.evaluateDiscard(G.hands[0],G.melds[0]);
- if(!ev.length)return;
- ev.sort((a,b)=>a.shantenAfter-b.shantenAfter||b.ukeire-a.ukeire);
- const best=ev[0];suggestTile=best.tile;renderHand();
- const waits=best.waits&&best.waits.length?'，聽 '+best.waits.map(t=>E.tileName(t)).join('・'):'';
- toast(`建議打 ${E.tileName(best.tile)}${best.shantenAfter===0?'（聽牌）':''}${waits}`,2600)}
+  d.textContent=x.label;d.onclick=()=>{stopImpatience();hideButtons();x.fn()};b.appendChild(d)})}
+function hideButtons(){$('btns').innerHTML=''}
 function showChoices(label,options){ // options [{tiles,fn}]
  startImpatience();return new Promise(res=>{const c=$('choices');
   c.innerHTML=`<div class="lab">${label}</div>`;
@@ -2049,12 +2047,10 @@ $('setBtn').onclick=()=>{$('pauseScr').classList.remove('on');syncSegs();$('setS
 $('setClose').onclick=()=>{$('setScr').classList.remove('on');paused=false;hideButtons();renderAll();resumeImpatience()};
 $('rulesBtn').onclick=()=>{$('pauseScr').classList.remove('on');$('rulesScr').classList.add('on')};
 $('rulesClose').onclick=()=>{$('rulesScr').classList.remove('on');paused=false;resumeImpatience()};
-function syncSegs(){document.querySelectorAll('#hintSeg div').forEach(d=>d.className=+d.dataset.v===settings.hint?'sel':'');
- document.querySelectorAll('#sndSeg div').forEach(d=>d.className=+d.dataset.v===settings.sound?'sel':'');
+function syncSegs(){document.querySelectorAll('#sndSeg div').forEach(d=>d.className=+d.dataset.v===settings.sound?'sel':'');
  document.querySelectorAll('#voiceSeg div').forEach(d=>d.className=+d.dataset.v===settings.voice?'sel':'');
  document.querySelectorAll('#musicSeg div').forEach(d=>d.className=+d.dataset.v===settings.music?'sel':'');
  document.querySelectorAll('#spdSeg div').forEach(d=>d.className=+d.dataset.v===settings.speed?'sel':'')}
-document.querySelectorAll('#hintSeg div').forEach(d=>d.onclick=()=>{settings.hint=+d.dataset.v;saveSet();syncSegs()});
 document.querySelectorAll('#sndSeg div').forEach(d=>d.onclick=()=>{settings.sound=+d.dataset.v;saveSet();syncSegs()});
 document.querySelectorAll('#voiceSeg div').forEach(d=>d.onclick=()=>{settings.voice=+d.dataset.v;saveSet();syncSegs();
  if(!settings.voice&&'speechSynthesis' in window)try{speechSynthesis.cancel()}catch(e){}});
