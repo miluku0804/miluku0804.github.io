@@ -197,7 +197,9 @@ const GAMES = [
     boards: [ { label: '1局', board: 'sicolor1' }, { label: '3局', board: 'sicolor3' }, { label: '5局', board: 'sicolor5' } ], format: 'score' },
   { name: '野球拳', url: 'https://miluku0804.github.io/Yakyu-Ken/', icon: 'yakyu', board: 'yakyu', format: 'yakyu' },
   { name: '湊一桌', url: 'https://miluku0804.github.io/Cou-Yi-Zhuo/', icon: 'mahjong',
-    boards: [ { label: '4局', board: 'mahjong4' }, { label: '8局', board: 'mahjong8' } ], format: 'score' }
+    boards: [ { label: '4局', board: 'mahjong4' }, { label: '8局', board: 'mahjong8' } ], format: 'score' },
+  { name: '決戰楚漢', url: 'https://miluku0804.github.io/Jue-Zhan-Chu-Han/', icon: 'chuhan',
+    boards: [ { label: '單人', board: 'chuhan' }, { label: '雙人', board: 'chuhan2p' } ], format: 'chuhan' }
 ];
 const TOTAL_SLOTS = Math.max(12, Math.ceil(GAMES.length / 4) * 4); // 4 x 3 起
 
@@ -207,6 +209,7 @@ const ICONS = {
   sicolor: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/sicolor-icon-180.png" alt="四色牌">',
   yakyu: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/yakyu-icon-180.png" alt="野球拳">',
   mahjong: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/mahjong-icon-180.png" alt="湊一桌">',
+  chuhan: '<img class="galaxy-icon" src="https://gamebox-leaderboard.miluku0804.workers.dev/chuhan-icon-180.png" alt="決戰楚漢">',
   tetris: '<div class="blocks">' +
     '<div class="b-r"></div><div class="b-r"></div><div></div>' +
     '<div></div><div class="b-g"></div><div class="b-g"></div>' +
@@ -295,6 +298,7 @@ function rowHtml(rank, e, format, modeLabel) {
   if (format === 'galaxy') meta = '存活 ' + esc(e.duration || '');
   else if (format === 'huarong') { meta = esc(e.duration || ''); score = '通關' + esc(e.levels) + '關・' + esc(e.steps) + '步'; }
   else if (format === 'yakyu') meta = esc(e.mode || '') + ' ' + esc(e.duration || '');
+  else if (format === 'chuhan') { meta = esc(e.difficulty_label || ''); score = esc(e.steps) + '步・吃' + esc(e.captures); }
   return '<div class="hero-row">' +
     (modeLabel !== undefined ? '<div class="hero-mode">' + esc(modeLabel) + '</div>' : '') +
     '<div class="hero-rank">' + MEDALS[rank] + '</div>' +
