@@ -110,6 +110,24 @@
   #stage { container-type: inline-size; }
   /* ---------- board layer ---------- */
   #board { position: absolute; inset: 0; z-index: 3; }
+  /* neon light-trail canvas: inside the board, UNDER every piece
+     (pieces z-index 3, hints 4) — the light glows out from beneath
+     the pieces. The trail is drawn wider than a piece diameter so
+     its halo edge stays visible around the piece covering it. */
+  #trailCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    z-index: 2; pointer-events: none;
+  }
+  /* instant placement (trail off / undo): no sliding transition */
+  #board.snap .piece { transition: none !important; }
+  .piece.moving {
+    z-index: 9; transition: none;
+    transform: translate(-50%, -58%) scale(1.1);
+    /* no blue glow on the piece itself: the light lives under it,
+       on the trail canvas, and shines out around its edge */
+    box-shadow: 0 14px 20px rgba(60,35,5,.55),
+      inset 0 0 0 2px rgba(120,85,30,.35);
+  }
   .piece {
     position: absolute; width: 9.3%; aspect-ratio: 1; border-radius: 50%;
     transform: translate(-50%, -50%);
@@ -251,7 +269,8 @@
   .switch input:checked + i::after { left: 28px; background: #fff; }
   /* settings: keep the whole panel on one page, no scrolling */
   #ovSettings .panel { padding: 5% 6%; }
-  #ovSettings .setrow { padding: 2.6% 1%; }
+  #ovSettings .setrow { padding: 2% 1%; }
+  #ovSettings .volrow { padding: 1.8% 1%; }
   .volrow {
     display: flex; align-items: center; justify-content: space-between; gap: 3%;
     padding: 2.4% 1%; border-bottom: 1px solid rgba(255,238,194,.18);
@@ -336,7 +355,7 @@
     <div id="status">準備開局</div>
   </div>
 
-  <div id="board" aria-label="象棋棋盤"></div>
+  <div id="board" aria-label="象棋棋盤"><canvas id="trailCanvas" aria-hidden="true"></canvas></div>
   <div id="toast" hidden></div>
 
   <div id="bottombar">
@@ -388,6 +407,8 @@
       <h2>設定</h2>
       <div class="setrow"><span>提示<small>選棋後顯示能走的位置</small></span>
         <label class="switch"><input type="checkbox" id="setHint" checked><i></i></label></div>
+      <div class="setrow"><span>光軌<small>移動時拖淺藍霓虹尾巴，看清路徑</small></span>
+        <label class="switch"><input type="checkbox" id="setTrail" checked><i></i></label></div>
       <div class="setrow"><span>語音<small>劉邦、項羽角色配音</small></span>
         <label class="switch"><input type="checkbox" id="setVoice" checked><i></i></label></div>
       <div class="setrow"><span>音效<small>落子、吃子、將軍音效</small></span>
@@ -741,7 +762,9 @@ var $=function(id){return document.getElementById(id);};
 var X0=75.5/756*100, DX=75.5/756*100, Y0=340/1344*100, DY=76/1344*100;
 function px(c){return X0+c*DX;} function py(r){return Y0+r*DY;}
 var DIFFS=['入門','進階','高手','大師'];
-var settings={hint:true,voice:true,sound:true,music:true,musicVol:'default',sfxVol:'default'};
+var settings={hint:true,trail:true,voice:true,sound:true,music:true,musicVol:'default',sfxVol:'default'};
+/* light trail on/off, remembered across visits (default on) */
+try{ if(localStorage.getItem('chuhan-trail')==='0') settings.trail=false; }catch(e){}
 /* independent 3-step volumes: 小 = original x0.7 (-30%), 預設 = original,
    大 = original x1.3 (+30%); remembered across visits */
 var VOL_FACTOR={small:0.7,default:1,large:1.3};
@@ -1034,9 +1057,13 @@ function newGame(){
   G={ board:initialBoard(), turn:'r', history:[], over:false, playing:true,
       capturedBy:{r:[],b:[]}, moves:{r:0,b:0}, caps:{r:0,b:0},
       undoLeft:{r:3,b:3}, noCapPlies:0, posCount:{}, checkLog:[],
-      times:{r:0,b:0}, selected:null, selMoves:[], aiThinking:false };
+      times:{r:0,b:0}, selected:null, selMoves:[], aiThinking:false, animating:false };
   G.posCount[boardKey(G.board,'r')]=1;
-  pieceEls={}; $('board').innerHTML='';
+  clearTrails();
+  pieceEls={};
+  /* clear pieces/hints but keep the trail canvas inside the board */
+  $('board').querySelectorAll('.piece,.hint-dot,.hint-ring').forEach(function(e){e.parentNode.removeChild(e);});
+  sizeTrailCanvas();
   setExpr('r','normal'); setExpr('b','normal');
   $('subR').textContent = mode==='single' ? '玩家' : '玩家一';
   $('subB').textContent = mode==='single' ? '電腦' : '玩家二';
@@ -1054,6 +1081,172 @@ function setStatus(txt,isCheck){
   var el=$('status'); el.textContent=txt; el.className=isCheck?'check':'';
 }
 function turnName(s){ return s==='r'?'劉邦（紅）':'項羽（黑）'; }
+
+/* ---------- neon light trail ----------
+   The moving piece slides along its real path (~0.32s; a horse bends
+   through its L), dragging a bold light-blue neon tail that tapers
+   toward the start square, then the whole trail lingers and fades
+   over ~0.65s after arrival so the path is easy to read even for a
+   one-step move on the pale wooden board. Input is locked only for
+   the slide, not the fade, so the game's rhythm is not slowed.
+   Both sides light blue. 設定→光軌 is the only switch (instant
+   placement when off); undo never plays it. */
+var TRAIL_SLIDE_MS=320, TRAIL_FADE_MS=650;
+var trails=[], trailRaf=null, trailW=0, trailH=0, trailDpr=1, lastTrailPath=null;
+function trailEnabled(){ return settings.trail; }
+/* waypoints [row,col] the piece travels through, per its movement rules */
+function trailPath(m,type){
+  if(type==='N'){
+    var dr=m.tr-m.fr, dc=m.tc-m.fc;
+    var mid=Math.abs(dr)===2 ? [m.fr+dr/2,m.fc] : [m.fr,m.fc+dc/2];
+    return [[m.fr,m.fc],mid,[m.tr,m.tc]];
+  }
+  return [[m.fr,m.fc],[m.tr,m.tc]]; /* rook/cannon/pawn/king straight,
+                                        elephant/advisor diagonal */
+}
+function sizeTrailCanvas(){
+  var rect=$('stage').getBoundingClientRect();
+  trailW=rect.width; trailH=rect.height;
+  trailDpr=Math.min(window.devicePixelRatio||1,2);
+  var cv=$('trailCanvas');
+  var w=Math.round(trailW*trailDpr), h=Math.round(trailH*trailDpr);
+  if(cv.width!==w || cv.height!==h){ cv.width=w; cv.height=h; }
+}
+function clearTrails(){
+  trails=[];
+  var cv=$('trailCanvas');
+  if(cv.width){ var ctx=cv.getContext('2d'); ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height); }
+}
+window.addEventListener('resize',function(){ sizeTrailCanvas(); clearTrails(); });
+window.addEventListener('orientationchange',function(){ setTimeout(function(){ sizeTrailCanvas(); clearTrails(); },120); });
+function drawTrails(now){
+  trailRaf=null;
+  var cv=$('trailCanvas'), ctx=cv.getContext('2d');
+  ctx.setTransform(trailDpr,0,0,trailDpr,0,0);
+  ctx.clearRect(0,0,trailW,trailH);
+  trails=trails.filter(function(tr){ return !tr.arrive || now-tr.arrive<TRAIL_FADE_MS; });
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  /* The light sits UNDER the pieces (canvas z-index 2 < pieces 3),
+     so every pass is wider than a piece diameter (9.3% of board
+     width) at the head: the halo peeks out around the piece that
+     covers the middle of the trail. Alpha is a true gradient along
+     the tail — brightest and most opaque at the head, easing to
+     fully transparent at the tail tip — and the whole trail then
+     dissipates gradually over the fade. */
+  var passes=[[0.165,'rgba(2,132,199,',0.34,1],   /* outer halo */
+              [0.112,'rgba(14,165,233,',0.50,1],  /* neon body */
+              [0.052,'rgba(224,242,254,',0.80,0]];/* bright core */
+  trails.forEach(function(tr){
+    /* gradual dissipation from the moment of arrival */
+    var fadeT=tr.arrive ? Math.min(1,(now-tr.arrive)/TRAIL_FADE_MS) : 0;
+    var fade=Math.pow(1-fadeT,1.15);
+    var widthScale=0.55+0.45*fade; /* thins gently as it dissipates */
+    var pts=tr.points, n=pts.length;
+    if(n<2) return;
+    passes.forEach(function(pass){
+      ctx.shadowColor='rgba(14,165,233,0.95)';
+      ctx.shadowBlur=pass[3] ? trailW*0.035*fade : 0;
+      for(var i=1;i<n;i++){
+        var prog=i/(n-1);                 /* 0 at tail tip, 1 at head */
+        var taper=0.38+0.62*prog;         /* tail thinner than head */
+        var alpha=fade*pass[2]*Math.pow(prog,1.6); /* →0 at the tip */
+        if(alpha<0.004) continue;
+        ctx.strokeStyle=pass[1]+alpha.toFixed(3)+')';
+        ctx.lineWidth=Math.max(0.8,trailW*pass[0]*taper*widthScale);
+        ctx.beginPath();
+        ctx.moveTo(pts[i-1].x,pts[i-1].y);
+        ctx.lineTo(pts[i].x,pts[i].y);
+        ctx.stroke();
+      }
+    });
+    ctx.shadowBlur=0;
+    /* start-square glow + ring, under the pieces like the trail:
+       a radial gradient disc fading to transparent at its edge,
+       ring wider than a piece so it reads even beside one */
+    var s=pts[0], sr=trailW*0.085;
+    var sgrad=ctx.createRadialGradient(s.x,s.y,0,s.x,s.y,sr);
+    sgrad.addColorStop(0,'rgba(125,211,252,'+(0.42*fade).toFixed(3)+')');
+    sgrad.addColorStop(0.6,'rgba(56,189,248,'+(0.20*fade).toFixed(3)+')');
+    sgrad.addColorStop(1,'rgba(56,189,248,0)');
+    ctx.beginPath();
+    ctx.arc(s.x,s.y,sr,0,Math.PI*2);
+    ctx.fillStyle=sgrad;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(s.x,s.y,trailW*0.058,0,Math.PI*2);
+    ctx.strokeStyle='rgba(14,165,233,'+(0.80*fade).toFixed(3)+')';
+    ctx.lineWidth=Math.max(1.5,trailW*0.012*widthScale);
+    ctx.stroke();
+    /* glowing head / landing halo: wider than the piece so the
+       light spills out from underneath it, gradient to transparent */
+    var head=pts[n-1], hr=trailW*0.115;
+    var grad=ctx.createRadialGradient(head.x,head.y,0,head.x,head.y,hr);
+    grad.addColorStop(0,'rgba(186,230,253,'+(0.50*fade).toFixed(3)+')');
+    grad.addColorStop(0.45,'rgba(56,189,248,'+(0.30*fade).toFixed(3)+')');
+    grad.addColorStop(1,'rgba(56,189,248,0)');
+    ctx.beginPath();
+    ctx.arc(head.x,head.y,hr,0,Math.PI*2);
+    ctx.fillStyle=grad;
+    ctx.fill();
+  });
+  if(trails.length) trailRaf=requestAnimationFrame(drawTrails);
+  else ctx.clearRect(0,0,trailW,trailH);
+}
+function startTrailLoop(){
+  if(!trailRaf) trailRaf=requestAnimationFrame(drawTrails);
+}
+/* slide the piece element along its path, feeding the trail; done()
+   runs on arrival (capture removal, SFX/voice, turn switch). */
+function animateMove(m,type,done){
+  var el=pieceEls[G.board[m.tr][m.tc].id];
+  sizeTrailCanvas();
+  var path=trailPath(m,type);
+  lastTrailPath=path;
+  var xy=path.map(function(rc){
+    return {x:px(rc[1])/100*trailW, y:py(rc[0])/100*trailH};
+  });
+  var segs=[], total=0, i;
+  for(i=1;i<xy.length;i++){
+    var dx=xy[i].x-xy[i-1].x, dy=xy[i].y-xy[i-1].y;
+    var len=Math.sqrt(dx*dx+dy*dy);
+    segs.push(len); total+=len;
+  }
+  function pointAt(dist){
+    for(var j=0;j<segs.length;j++){
+      if(dist<=segs[j] || j===segs.length-1){
+        var t=segs[j] ? Math.min(1,dist/segs[j]) : 1;
+        return {x:xy[j].x+(xy[j+1].x-xy[j].x)*t,
+                y:xy[j].y+(xy[j+1].y-xy[j].y)*t};
+      }
+      dist-=segs[j];
+    }
+    return xy[xy.length-1];
+  }
+  var trail={points:[xy[0]],arrive:null};
+  trails.push(trail); startTrailLoop();
+  el.classList.remove('sel'); el.classList.add('moving');
+  var start=performance.now();
+  function frame(now){
+    var t=Math.min(1,(now-start)/TRAIL_SLIDE_MS);
+    var e=t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; /* easeInOutQuad */
+    var pos=pointAt(e*total);
+    el.style.left=(pos.x/trailW*100)+'%';
+    el.style.top=(pos.y/trailH*100)+'%';
+    trail.points.push(pos);
+    if(t<1){ requestAnimationFrame(frame); return; }
+    el.style.left=px(m.tc)+'%'; el.style.top=py(m.tr)+'%';
+    el.classList.remove('moving');
+    trail.arrive=performance.now();
+    startTrailLoop();
+    done();
+  }
+  requestAnimationFrame(frame);
+}
+/* read-only state hook for verification */
+window.__trailState=function(){
+  return { enabled:settings.trail, animating:!!(G&&G.animating),
+    activeTrails:trails.length, lastPath:lastTrailPath };
+};
 
 function renderAll(){
   renderPieces(); renderHints(); renderCaps(); renderMeta();
@@ -1112,11 +1305,11 @@ function renderMeta(){
   var btn=$('btnUndo');
   if(mode==='single'){
     $('undoLeft').textContent='剩 '+G.undoLeft.r+' 次';
-    btn.disabled = !G || G.over || G.aiThinking || G.undoLeft.r<=0 || G.history.length<2;
+    btn.disabled = !G || G.over || G.aiThinking || G.animating || G.undoLeft.r<=0 || G.history.length<2;
   } else {
     $('undoLeft').textContent='紅剩'+G.undoLeft.r+' · 黑剩'+G.undoLeft.b;
     var last=G.history[G.history.length-1];
-    btn.disabled = !G || G.over || !last || G.undoLeft[last.mover]<=0;
+    btn.disabled = !G || G.over || G.animating || !last || G.undoLeft[last.mover]<=0;
   }
 }
 
@@ -1169,7 +1362,7 @@ function shakeSelected(){
   SFX.illegal();
 }
 function humanTurn(){
-  return G && G.playing && !G.over && !G.aiThinking && (mode==='double' || G.turn==='r');
+  return G && G.playing && !G.over && !G.aiThinking && !G.animating && (mode==='double' || G.turn==='r');
 }
 $('board').addEventListener('click',function(ev){
   if(!humanTurn()) return;
@@ -1196,6 +1389,7 @@ $('board').addEventListener('click',function(ev){
 
 function doMove(m){
   var mover=G.turn, victim=opp(mover);
+  var moving=G.board[m.fr][m.fc];
   var cap=applyMove(G.board,m);
   m.cap=cap;
   G.moves[mover]++;
@@ -1207,6 +1401,25 @@ function doMove(m){
   if(gaveCheck) G.checkLog.push({key:key,checker:mover});
   G.history.push({m:m,mover:mover,cap:cap,prevNoCap:cap?0:G.noCapPlies-1,gaveCheck:gaveCheck,key:key});
   G.selected=null; G.selMoves=[];
+  if(trailEnabled() && moving && pieceEls[moving.id]){
+    /* slide along the path with the neon trail; the captured piece
+       stays on its square until arrival, and SFX/voice/turn switch
+       all wait for the piece to land */
+    G.animating=true;
+    renderHints(); renderMeta();
+    animateMove(m,moving.t,function(){
+      G.animating=false;
+      finishMove(m,mover,victim,cap,gaveCheck,key);
+    });
+  } else {
+    /* trail off: instant placement, no slide, no trail */
+    $('board').classList.add('snap');
+    finishMove(m,mover,victim,cap,gaveCheck,key);
+    void $('board').offsetWidth;
+    $('board').classList.remove('snap');
+  }
+}
+function finishMove(m,mover,victim,cap,gaveCheck,key){
   renderAll();
   /* 落子聲 plays for every move, including a game-ending one */
   if(cap) SFX.capture(); else SFX.move();
@@ -1286,7 +1499,7 @@ function showResult(winner,reason){
 
 /* ---------- undo ---------- */
 $('btnUndo').addEventListener('click',function(){
-  if(!G || G.over || G.aiThinking) return;
+  if(!G || G.over || G.aiThinking || G.animating) return;
   var steps = mode==='single' ? 2 : 1;
   if(G.history.length<steps) return;
   var chargeSide = mode==='single' ? 'r' : G.history[G.history.length-1].mover;
@@ -1308,7 +1521,13 @@ $('btnUndo').addEventListener('click',function(){
   G.selected=null; G.selMoves=[];
   setExpr('r','normal'); setExpr('b','normal');
   setStatus('輪到'+(G.turn==='r'?'劉邦':'項羽')+'走棋',false);
-  renderAll(); SFX.undo();
+  /* undo restores instantly: no slide, no light trail */
+  clearTrails();
+  $('board').classList.add('snap');
+  renderAll();
+  void $('board').offsetWidth;
+  $('board').classList.remove('snap');
+  SFX.undo();
 });
 
 /* ---------- overlays & buttons ---------- */
@@ -1331,7 +1550,7 @@ $('btnStart').addEventListener('click',function(){
   ac(); $('ovStart').hidden=true; newGame();
 });
 $('btnPause').addEventListener('click',function(){
-  if(!G || G.over) return;
+  if(!G || G.over || G.animating) return;
   var s=$('btnSurrender');
   s.textContent='投降'; s.classList.remove('confirm'); s.dataset.armed='';
   $('ovPause').hidden=false;
@@ -1355,6 +1574,7 @@ $('btnSurrender').addEventListener('click',function(){
 });
 function goHome(){
   aiToken++;
+  clearTrails();
   clearVoice(true);
   if(G){ G.playing=false; G.over=true; }
   $('ovResult').hidden=true;
@@ -1370,6 +1590,12 @@ $('btnResultHome').addEventListener('click',goHome);
 $('btnSettings').addEventListener('click',function(){ $('ovSettings').hidden=false; });
 $('btnSettingsClose').addEventListener('click',function(){ $('ovSettings').hidden=true; });
 $('setHint').addEventListener('change',function(){ settings.hint=this.checked; if(G) renderHints(); });
+$('setTrail').checked=settings.trail;
+$('setTrail').addEventListener('change',function(){
+  settings.trail=this.checked;
+  try{ localStorage.setItem('chuhan-trail',settings.trail?'1':'0'); }catch(e){}
+  if(!settings.trail) clearTrails();
+});
 $('setVoice').addEventListener('change',function(){ settings.voice=this.checked; if(!settings.voice) clearVoice(true); });
 $('setMusic').addEventListener('change',function(){ settings.music=this.checked; updateBgm(); });
 /* volume steps: take effect immediately and are remembered */
@@ -1529,7 +1755,8 @@ setInterval(function(){
 G={ board:initialBoard(), turn:'r', history:[], over:true, playing:false,
     capturedBy:{r:[],b:[]}, moves:{r:0,b:0}, caps:{r:0,b:0},
     undoLeft:{r:3,b:3}, noCapPlies:0, posCount:{}, checkLog:[],
-    times:{r:0,b:0}, selected:null, selMoves:[], aiThinking:false };
+    times:{r:0,b:0}, selected:null, selMoves:[], aiThinking:false, animating:false };
+sizeTrailCanvas();
 renderAll();
 })();
 </script>
