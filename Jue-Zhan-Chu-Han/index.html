@@ -143,6 +143,14 @@
     border: 2px solid currentColor; opacity: .85; pointer-events: none;
   }
   .piece.r { color: #b91f14; } .piece.b { color: #22252b; }
+  /* glyph is its own span so ONLY the character can turn: in 雙人同機
+     the black (top, player two) characters rotate 180deg to face the
+     player sitting opposite, like a real physical board, while the
+     round piece, its ring, shadow and position stay put. The span
+     keeps the rotation under .sel/.moving transforms on the piece.
+     Single-player never gets .flip, so both sides read normally. */
+  .piece .glyph { display: block; line-height: 1; pointer-events: none; }
+  .piece.flip .glyph { transform: rotate(180deg); }
   .piece.sel {
     transform: translate(-50%, -62%) scale(1.16); z-index: 8;
     box-shadow: 0 14px 20px rgba(60,35,5,.55), 0 0 0 2px rgba(255,225,140,.9), inset 0 0 0 2px rgba(120,85,30,.35);
@@ -1247,6 +1255,15 @@ window.__trailState=function(){
   return { enabled:settings.trail, animating:!!(G&&G.animating),
     activeTrails:trails.length, lastPath:lastTrailPath };
 };
+/* read-only state hook for verification: 雙人黑字翻轉 / 單人不翻 */
+window.__flipState=function(){
+  var flipped={r:0,b:0}, total={r:0,b:0};
+  document.querySelectorAll('#board .piece').forEach(function(el){
+    var s=el.classList.contains('b')?'b':'r';
+    total[s]++; if(el.classList.contains('flip')) flipped[s]++;
+  });
+  return { mode:mode, flipped:flipped, total:total };
+};
 
 function renderAll(){
   renderPieces(); renderHints(); renderCaps(); renderMeta();
@@ -1259,9 +1276,17 @@ function renderPieces(){
     var el=pieceEls[p.id];
     if(!el){
       el=document.createElement('div');
-      el.className='piece '+p.s; el.textContent=CHARS[p.s][p.t];
+      el.className='piece '+p.s;
+      var glyph=document.createElement('span');
+      glyph.className='glyph'; glyph.textContent=CHARS[p.s][p.t];
+      el.appendChild(glyph);
       board.appendChild(el); pieceEls[p.id]=el;
     }
+    /* 雙人同機: black characters face player two across the board.
+       Re-applied on every render so switching mode / restarting a
+       game always matches the current mode; single-player: no flip.
+       Captured-piece mini icons (renderCaps) stay upright. */
+    el.classList.toggle('flip', mode==='double' && p.s==='b');
     el.style.left=px(c)+'%'; el.style.top=py(r)+'%';
     el.classList.toggle('sel', !!G.selected && G.selected.r===r && G.selected.c===c);
     el.classList.remove('gone');
